@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Senja Run — a sunset flight game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1b1035;
+    font-family: "Segoe UI", Verdana, Geneva, sans-serif; color: #fff7e8; }
+  #game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud-panel { position: absolute; background: rgba(16, 10, 38, 0.55);
+    border: 1px solid rgba(255, 196, 110, 0.55); border-radius: 12px;
+    padding: 10px 14px; backdrop-filter: blur(3px); pointer-events: none;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.35); }
+  #hud-title { top: 14px; left: 14px; }
+  #hud-title h1 { font-size: 26px; letter-spacing: 3px; color: #ffd98a;
+    text-shadow: 0 2px 8px rgba(255,120,40,0.8); }
+  #hud-title p { font-size: 13px; color: #ffe9c4; margin-top: 2px; }
+  #hud-mission { color: #9be7ff !important; font-weight: 700; }
+  #hud-compass-wrap { top: 14px; left: 50%; transform: translateX(-50%);
+    width: 340px; text-align: center; padding: 6px 10px 8px; }
+  #hud-compass { width: 320px; height: 34px; display: block; margin: 0 auto; }
+  #hud-heading-label { font-size: 15px; font-weight: 800; letter-spacing: 2px; color: #ffd98a; }
+  #hud-score { top: 14px; right: 14px; text-align: right; min-width: 190px; }
+  #hud-score .big { font-size: 30px; font-weight: 900; color: #ffd98a; line-height: 1; }
+  #hud-score .row { font-size: 14px; margin-top: 4px; color: #ffe9c4; }
+  #hud-rings { color: #9be7ff; font-weight: 800; }
+  #hud-instruments { left: 14px; bottom: 14px; display: flex; gap: 14px; align-items: center; }
+  #hud-horizon { width: 118px; height: 118px; border-radius: 50%;
+    border: 3px solid rgba(255,217,138,0.85); background: #223; }
+  .readout { min-width: 118px; }
+  .readout .label { font-size: 11px; letter-spacing: 2px; color: #9be7ff; font-weight: 800; }
+  .readout .value { font-size: 30px; font-weight: 900; line-height: 1.05; color: #ffffff;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.6); }
+  .readout .unit { font-size: 13px; color: #ffd98a; font-weight: 700; }
+  #hud-gauges { right: 14px; bottom: 14px; width: 230px; }
+  .gauge-label { display: flex; justify-content: space-between; font-size: 12px;
+    letter-spacing: 2px; font-weight: 800; color: #9be7ff; margin: 6px 0 3px; }
+  .gauge-label span:last-child { color: #ffd98a; }
+  .gauge-track { height: 16px; border-radius: 8px; background: rgba(255,255,255,0.16);
+    border: 1px solid rgba(255,255,255,0.4); overflow: hidden; }
+  .gauge-fill { height: 100%; width: 50%; border-radius: 8px; transition: width 0.08s linear; }
+  #hud-fuel-fill { background: linear-gradient(90deg, #ff7847, #ffc44d); }
+  #hud-throttle-fill { background: linear-gradient(90deg, #2fd4ff, #7dff9a); }
+  #hud-boost-fill { background: linear-gradient(90deg, #ff4dd2, #ffd98a); }
+  #hud-controls { left: 50%; bottom: 14px; transform: translateX(-50%);
+    font-size: 12.5px; text-align: center; color: #ffe9c4; white-space: nowrap; }
+  #hud-controls b { color: #ffd98a; }
+  #hud-message { position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%);
+    font-size: 44px; font-weight: 900; letter-spacing: 2px; text-align: center;
+    color: #ffffff; text-shadow: 0 3px 14px rgba(255,110,30,0.95), 0 2px 4px #000;
+    pointer-events: none; }
+  #hud-message small { display: block; font-size: 18px; letter-spacing: 1px; color: #ffe9c4; }
+  #hud-target { position: absolute; transform: translate(-50%, -130%); text-align: center;
+    font-size: 13px; font-weight: 800; color: #9be7ff; pointer-events: none;
+    text-shadow: 0 1px 5px #000; }
+  @media (max-width: 900px) { #hud-controls { display: none; } #hud-compass-wrap { width: 240px; } }
+</style>
+</head>
+<body>
+<canvas id="game-canvas" width="1280" height="720"></canvas>
+
+<div class="hud-panel" id="hud-title">
+  <h1>SENJA RUN</h1>
+  <p>Chase the sunset, thread every ring, land before dark.</p>
+  <p id="hud-mission">MISSION: fly through ring 1 of 5</p>
+</div>
+
+<div class="hud-panel" id="hud-compass-wrap">
+  <canvas id="hud-compass" width="320" height="34"></canvas>
+  <div id="hud-heading-label">HDG 000° N</div>
+</div>
+
+<div class="hud-panel" id="hud-score">
+  <div class="big" id="hud-score-value">0</div>
+  <div class="row">SCORE &nbsp;·&nbsp; <span id="hud-rings">RINGS ○○○○○</span></div>
+  <div class="row" id="hud-timer">TIME 0:00 &nbsp;·&nbsp; BEST 0</div>
+</div>
+
+<div class="hud-panel" id="hud-instruments">
+  <canvas id="hud-horizon" width="118" height="118"></canvas>
+  <div>
+    <div class="readout"><div class="label">ALTITUDE</div>
+      <div class="value"><span id="hud-altitude">0</span> <span class="unit">m</span></div></div>
+    <div class="readout"><div class="label">AIRSPEED</div>
+      <div class="value"><span id="hud-speed">0</span> <span class="unit">km/h</span></div></div>
+    <div class="readout"><div class="label">VERTICAL</div>
+      <div class="value" style="font-size:20px"><span id="hud-vspeed">0.0</span> <span class="unit">m/s</span></div></div>
+  </div>
+</div>
+
+<div class="hud-panel" id="hud-gauges">
+  <div class="gauge-label"><span>FUEL</span><span id="hud-fuel-text">100%</span></div>
+  <div class="gauge-track"><div class="gauge-fill" id="hud-fuel-fill"></div></div>
+  <div class="gauge-label"><span>THROTTLE</span><span id="hud-throttle-text">55%</span></div>
+  <div class="gauge-track"><div class="gauge-fill" id="hud-throttle-fill"></div></div>
+  <div class="gauge-label"><span>BOOST</span><span id="hud-boost-text">READY</span></div>
+  <div class="gauge-track"><div class="gauge-fill" id="hud-boost-fill"></div></div>
+</div>
+
+<div class="hud-panel" id="hud-controls">
+  <b>A/D</b> or <b>←/→</b> bank &nbsp;·&nbsp; <b>W/S</b> or <b>↑/↓</b> throttle &nbsp;·&nbsp;
+  <b>Q/E</b> climb/descend &nbsp;·&nbsp; <b>Mouse</b> steer &nbsp;·&nbsp; <b>Shift</b> boost &nbsp;·&nbsp;
+  <b>P</b> pause &nbsp;·&nbsp; <b>R</b> restart
+</div>
+
+<div id="hud-target">▼ RING 1 · 700 m</div>
+<div id="hud-message"></div>
+
+<script src="src/config.js"></script>
+<script src="src/world.js"></script>
+<script src="src/aircraft.js"></script>
+<script src="src/input.js"></script>
+<script src="src/hud.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
